@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone 云端遥控工程全记录</title>
+<style>
+  :root{--ink:#1a2332;--muted:#5b6b82;--accent:#0e7c6b;--deep:#1f3a5f;--bg:#f7f9fc;--card:#fff;--line:#e3e9f2}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);line-height:1.75}
+  header{background:linear-gradient(135deg,var(--deep),var(--accent));color:#fff;padding:56px 20px 44px;text-align:center}
+  header h1{margin:0 0 10px;font-size:clamp(26px,5vw,40px);letter-spacing:.02em}
+  header p{margin:0;opacity:.88;font-size:15px}
+  main{max-width:820px;margin:0 auto;padding:28px 18px 60px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px 26px;margin:18px 0;box-shadow:0 1px 3px rgba(31,58,95,.05)}
+  h2{margin:0 0 14px;font-size:21px;color:var(--deep)}
+  h3{margin:20px 0 8px;font-size:16px;color:var(--accent)}
+  p{margin:8px 0}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:5px 0}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#eef3f9;border-radius:5px;padding:1px 6px;font-size:.9em}
+  pre{background:#0f1c2e;color:#d7e6f5;border-radius:10px;padding:16px 18px;overflow-x:auto;font-size:13px;line-height:1.6}
+  .tag{display:inline-block;background:#e6f4f1;color:var(--accent);border-radius:999px;padding:2px 12px;font-size:13px;margin:2px 4px 2px 0}
+  .quote{border-left:4px solid var(--accent);background:#f0f7f5;padding:10px 16px;border-radius:0 10px 10px 0;margin:14px 0}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:10px 20px 40px}
+</style>
+</head>
+<body>
+<header>
+  <h1>iPhone 云端遥控工程全记录</h1>
+  <p>从零到“说一句话，咖啡点好” · 2026 年 12 月 11 日 · 宣傲仁 × 奶蛙先生</p>
+</header>
+<main>
+<section>
+  <h2>一、目标与最终成果</h2>
+  <p>目标：让 Muse 像操控 Mac 一样，远程操控宣傲仁的 iPhone——读屏、点击、打字、打开 App、下单购物。</p>
+  <ul>
+    <li>云端（Muse 的虚拟机）可经互联网安全通道，实时读 iPhone 屏幕、点击、滑动、打字、启动 App；</li>
+    <li>手机拔掉数据线、连宿舍电脑热点即可无线控制；电脑重启后自动恢复；</li>
+    <li>通道带 48 位密钥加密，公网扫描一律拒绝；</li>
+    <li>实战演示：微信小程序瑞幸咖啡下单全流程（生椰拿铁超大杯冰 ¥12.9），仅最后刷脸付款由本人完成。</li>
+  </ul>
+</section>
+<section>
+  <h2>二、整体架构</h2>
+<pre>Muse 云端虚拟机
+  │  HTTPS（带密钥）
+  ▼
+https://xar.tailaffe83.ts.net/mcp   ← Tailscale Funnel 公网入口
+  ▼
+宿舍 Windows 电脑 localhost:8000   ← supergateway 桥接（后台隐藏运行）
+  │  stdio
+  ▼
+C:\iph\iph.exe mcp                ← iphone-cli（iOS UI 自动化通道）
+  │  电脑移动热点局域网（或 USB）
+  ▼
+iPhone（iOS 27.2.1，开发者模式 + UI 自动化）</pre>
+  <p>为什么绕这一圈：iPhone 的 UI 自动化通道只能由一台电脑通过苹果的开发者服务驱动，云端虚拟机无法直连手机，所以宿舍那台能常开的 Windows 电脑成了“桥头堡”，云端经 Tailscale 的加密隧道（Funnel）找到它。</p>
+</section>
+<section>
+  <h2>三、每一步是怎么干的</h2>
+  <h3>第 0 步：选型（00:51–00:56）</h3>
+  <ul>
+    <li>需求提出：找一个 GitHub 上能控制 iPhone 的方法，“就像你能操控我的 Mac 一样”。</li>
+    <li>调研两个项目：Derrors/iphone-control（仅 macOS/Linux，排除）；HyunSeob/iphone-cli（支持 Windows、要求 iOS 27+，基于无障碍元素树）。</li>
+    <li>决策：主机放宿舍 Windows（能常开），Mac 随身带不适合当主机；确认 iPhone 是 iOS 27，满足要求。</li>
+  </ul>
+  <h3>第 1 步：Windows 本地装通（01:01–01:18）</h3>
+  <ul>
+    <li>安装 Apple Mobile Device Support 19.4.0.10（苹果的设备驱动服务）；</li>
+    <li>安装 iphone-cli 0.1.11（iph.exe 放在 <code>C:\iph</code>）；</li>
+    <li>iPhone 开启开发者模式、打开“启用 UI 自动化”，USB 配对信任；</li>
+    <li>本地验证：iph read 能读屏、iph tap 能点击——“好使了”。</li>
+  </ul>
+  <h3>第 2 步：打通云端到宿舍的路（09:00–10:09）</h3>
+  <ul>
+    <li>方案：Tailscale 组网，把云端虚拟机和宿舍电脑放进同一个私有网络。</li>
+    <li>坑 1：宿舍电脑上登的是室友钟睿的 Tailscale 账号——切回自己的账号（GitHub 登录 xar2026），绝不用别人的账号批准设备。</li>
+    <li>坑 2：Edge 浏览器 OAuth 登录反复 403“session expired”（微软、GitHub 都失败）——改用手机浏览器登录控制台，生成一次性 auth key，在电脑上 <code>tailscale up</code> 加入网络。</li>
+    <li>电脑入网：设备名 xar，内网 IP 100.102.163.14；云端虚拟机设备 muse 也加入。</li>
+    <li>桥接：用 supergateway 把 iph 的 stdio 接口转成 HTTP（8000 端口）；云端首次连接需本人批准。</li>
+    <li>10:09 验证：云端读到了手机屏幕、点开了 Muse App 的侧边栏——有线云端控制打通。</li>
+  </ul>
+  <h3>第 3 步：加固（10:08 决策，10:40–10:51 完成）</h3>
+  <ul>
+    <li>接口加密钥：生成 48 位 API 密钥，电脑端存 <code>C:\iph\bridge-key.txt</code>，云端存 Secure Vault（对话和文件里都不出现明文）；没密钥的请求一律 401 拒绝——日志里公网扫描器（/.git/config、/actuator/env 等）全被挡住。</li>
+    <li>防火墙：新建规则“iPhone Bridge (Tailscale only)”，8000 端口仅允许 Tailscale 网段（100.64.0.0/10）入站。</li>
+    <li>开机自启：启动脚本 <code>C:\iph\start-bridge.ps1</code> + 开机启动快捷方式 iPhoneBridge.lnk；PATH 加入 <code>C:\iph</code>。</li>
+    <li>公网入口：开启 Tailscale Funnel，把电脑 8000 端口映射为 https://xar.tailaffe83.ts.net——云端带密钥访问，密钥即门禁。</li>
+    <li>云端侧建成自定义连接器 custom.iphone-bridge（MCP 客户端 + 工具白名单 21 个工具）。</li>
+  </ul>
+  <h3>第 4 步：无线化——拔掉数据线（10:11–10:55）</h3>
+  <ul>
+    <li>校园网 Tsinghua-Secure 拦截设备间发现流量，无线调试一直失败（wifi_session_failed）；</li>
+    <li>装 Apple Devices 并勾选“接入 Wi-Fi 时显示此 iPhone”，仍不够；</li>
+    <li>改走电脑移动热点：手机连热点（192.168.137.190），<code>iph connect --ip</code> 存地址，无线读屏成功；</li>
+    <li>坑 3：MCP 服务进程启动时找不到设备（no_device）——把启动命令改成带设备编号 <code>iph.exe --udid 00008150-000515D23A7B401C mcp</code>，解决；</li>
+    <li>10:55 验证：拔线状态下云端读屏成功、点击侧边栏成功——无线云端控制打通。</li>
+  </ul>
+  <h3>第 5 步：后台隐藏运行（10:58–11:00）</h3>
+  <ul>
+    <li>桥接从前台窗口改为 <code>Start-Process -WindowStyle Hidden</code> 后台运行，之后所有终端窗口点叉关掉都不影响；</li>
+    <li>重启电脑后：开机自动隐藏启动桥接、Funnel 入口持久、手机配对与开发者模式保留。日常使用只需：电脑开机 → 开热点 → 手机连热点解锁。热点给手机的 IP 若变化，重新存一次地址即可。</li>
+  </ul>
+  <h3>第 6 步：实战演示——瑞幸下单（11:01–11:54）</h3>
+  <p>流程（已固化为标准操作）：</p>
+  <ul>
+    <li>桌面第一页点 luckincoffee 图标（本人预置的小程序快捷方式）直达瑞幸小程序；</li>
+    <li>菜单 → 生椰拿铁（原创）→ 超大杯（默认）→ 冰（默认）→ 立即购买；</li>
+    <li>确认订单页清弹窗 → 提交订单 → 确定门店 → 微信支付付款单；</li>
+    <li>付款刷脸由本人完成（安全边界：Face ID/支付永远停下来等本人）。</li>
+  </ul>
+  <p>三轮演示的进化：</p>
+  <ul>
+    <li>第一轮：微信搜索进小程序，选好生椰拿铁超大杯冰（¥12.9），但「提交订单」点了没反应——本人指出有加购弹窗挡着；</li>
+    <li>第二轮：本人截图示教——弹窗的叉在底部居中、提交按钮上方；叉掉后又出现门店确认弹窗，点「确定门店」后付款单弹出。</li>
+  </ul>
+  <div class="quote">“他这玩意全是弹窗，你得等到最后干净了，你再点支付按钮，现在点按钮，那都是在下层。”</div>
+  <ul>
+    <li>第三轮：全流程独立完成——叉弹窗（坐标随页面滚动变化，783 不行就 820）→ 提交 → 定门店 → 付款单弹出，预计 12:10 可取。</li>
+  </ul>
+  <p>定下的规矩：默认超大杯、一律不加购、付款必须本人刷脸。</p>
+</section>
+<section>
+  <h2>四、关键认知：为什么我“看不见”画面</h2>
+  <ul>
+    <li>浏览器操控能拿到截图；手机桥接回传的是无障碍元素树（文字、按钮、坐标），不是像素画面；</li>
+    <li>弹窗这类浮层可能不在元素树里，却能拦截点击——症状是点击返回“屏幕未变化”；</li>
+    <li>对策：按坐标盲点弹窗叉号、逐层清理浮层、每步用元素变化验证；看不清时请本人截图示教一次，坐标就记住了；</li>
+    <li>UU 远程是视频镜像+触控注入，iOS 对第三方触控注入限制极严；本方案走 iOS 开发者 UI 自动化通道，能真点击打字，代价是回传元素树而非画面。</li>
+  </ul>
+</section>
+<section>
+  <h2>五、安全边界</h2>
+  <ul>
+    <li>密钥：48 位，存 Secure Vault 与电脑本地文件，对话/日志/代码中不出现；无密钥请求 401；</li>
+    <li>网络：防火墙仅放行 Tailscale 网段；Funnel 入口虽公网可达，但密钥即门禁；</li>
+    <li>操作：只执行本人当次要求的操作；Face ID、支付、系统确认一律停下等本人；</li>
+    <li>账号：只用本人的 Tailscale 账号（xar2026.github），不用室友的；</li>
+    <li>可关闭：<code>tailscale funnel --https=443 off</code> 可关公网入口；关电脑即停桥接。</li>
+  </ul>
+</section>
+<section>
+  <h2>六、日常使用速查</h2>
+  <ul>
+    <li>开机：登录 Windows 后桥接自动隐藏启动；打开移动热点；手机连热点、解锁亮屏；</li>
+    <li>点咖啡：说“点杯生椰拿铁”即可——桌面图标进小程序 → 超大杯冰 → 清弹窗 → 定门店 → 付款单停下等刷脸；</li>
+    <li>读屏/操作：直接说要打开的 App 或要做的事；微信用包名 com.tencent.xin 启动；</li>
+    <li>故障排查：读屏报 no_device → 查手机是否解锁+在热点上 → 电脑上重跑 <code>iph connect --ip &lt;手机IP&gt;</code>；弹窗挡点击 → 先清浮层再点目标按钮。</li>
+  </ul>
+</section>
+<section>
+  <h2>七、时间线</h2>
+  <ul>
+    <li>00:51 提出需求；00:54 选定 Windows 主机；01:18 本地控制通；</li>
+    <li>09:52–10:04 切回自己 Tailscale 账号、电脑入网；10:09 云端有线控制通；</li>
+    <li>10:40–10:51 加固（密钥/防火墙/自启/Funnel）；10:55 无线控制通；</li>
+    <li>11:00 后台隐藏运行；11:03–11:54 瑞幸三轮演示，最终独立下单成功。</li>
+  </ul>
+  <p>从一句“找个 GitHub 方法控制我手机”，到“说一句话咖啡点好”，全程约 11 小时（实际操作约 3 小时），本人操作了十几个终端窗口、截图示教两次——这工程确实无敌。</p>
+</section>
+</main>
+<footer>iPhone 云端遥控工程 · 宣傲仁 × 奶蛙先生 · 2026-12-11</footer>
+</body>
+</html>
